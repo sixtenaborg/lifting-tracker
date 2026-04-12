@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { PieChart, Pie, Cell, Legend } from 'recharts'
 
 interface SetRow {
   weight_kg: number
   reps: number
+  rpe: number
   sessions: { date: string }
 }
 
@@ -13,14 +15,20 @@ interface WeeklyTonnage {
   tonnage: number
 }
 
+interface IntensityZone {
+  name: string
+  value: number
+}
+
 export default function Dashboard() {
   const [tonnageData, setTonnageData] = useState<WeeklyTonnage[]>([])
+  const [intensityData, setIntensityData] = useState<IntensityZone[]>([])
 
   useEffect(() => {
     const fetchSets = async () => {
       const { data, error } = await supabase
         .from('sets')
-        .select('weight_kg, reps, sessions(date)')
+        .select('weight_kg, reps, rpe, sessions(date)')
 
       if (error || !data) return console.error(error)
 
@@ -38,8 +46,19 @@ export default function Dashboard() {
         .sort((a, b) => a.week.localeCompare(b.week))
 
       setTonnageData(formatted)
-    }
 
+      const zones = { Easy: 0, Moderate: 0, Hard: 0 }
+      data.forEach((set: SetRow) => {
+        if (set.rpe <= 6) zones.Easy++
+        else if (set.rpe > 6 && set.rpe < 8) zones.Moderate++
+        else zones.Hard++
+      })
+      setIntensityData([
+        { name: 'Easy (≤6)', value: zones.Easy },
+        { name: 'Moderate (7-8)', value: zones.Moderate },
+        { name: 'Hard (9-10)', value: zones.Hard },
+      ])
+    }
     fetchSets()
   }, [])
 
@@ -66,6 +85,29 @@ export default function Dashboard() {
           </BarChart>
         </ResponsiveContainer>
       </div>
+
+      <div className="bg-white rounded-xl shadow p-4 mb-6">
+        <h3 className="text-lg font-semibold mb-4">Intensity Distribution</h3>
+        <ResponsiveContainer width="100%" height={350}>
+          <PieChart>
+            <Pie
+              data={intensityData}
+              cx="50%"
+              cy="50%"
+              innerRadius={80}
+              outerRadius={120}
+              dataKey="value"
+              label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
+            >
+              <Cell fill="#22c55e" />
+              <Cell fill="#eab308" />
+              <Cell fill="#ef4444" />
+            </Pie>
+            <Legend />
+          </PieChart>
+        </ResponsiveContainer>
+      </div>
+
     </div>
   )
 }
